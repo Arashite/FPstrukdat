@@ -1,6 +1,6 @@
 # MultiRoute — Aplikasi Navigasi Multi-Lokasi Kampus
 
-Aplikasi web navigasi multi-destinasi (seperti fitur multi-tujuan pada Grab/Gojek) yang dibangun untuk final projek kelas **Struktur Data dan Analisa Algoritma **. Pengguna menentukan **1 titik awal (`S`)** dan **1–10 titik tujuan** di peta OpenStreetMap (default area Kampus ITS Sukolilo), lalu membandingkan rute **Sesuai Urutan**, **Otomatis (Greedy Nearest Neighbor)**, dan **Optimal** secara langsung di atas jaringan jalan nyata.
+Aplikasi web navigasi multi-destinasi (seperti fitur multi-tujuan pada Grab/Gojek) yang dibangun untuk final projek kelas **Struktur Data dan Analisa Algoritma**. Pengguna menentukan **1 titik awal (`S`)** dan **1–10 titik tujuan** di peta OpenStreetMap (default area Kampus ITS Sukolilo), lalu membandingkan rute **Sesuai Urutan**, **Otomatis (Greedy Nearest Neighbor)**, dan **Optimal** secara langsung di atas jaringan jalan nyata.
 
 **Live Demo (Vercel):** [https://fpstrukdat.vercel.app/](https://fpstrukdat.vercel.app/)
 
