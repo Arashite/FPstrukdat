@@ -11,7 +11,6 @@
 <body>
   <div id="map" aria-label="Peta interaktif"></div>
 
-  <!-- Panel mengambang kiri atas ala Google Maps -->
   <div class="panel-shell" id="panel-shell">
     <aside class="gmaps-panel" aria-label="Panel rute MultiRoute">
       <div class="panel-top">
@@ -21,12 +20,11 @@
         </div>
 
         <form id="search-form" class="search-bar">
-          <input id="search-input" type="search" placeholder="Cari tempat di kampus (mis. Bundaran ITS)" aria-label="Cari alamat atau tempat" />
+          <input id="search-input" type="search" placeholder="Cari tempat di kampus (mis. Bundaran ITS)" aria-label="Cari tempat" />
           <button id="btn-search" type="submit" title="Cari lokasi" aria-label="Cari">🔍</button>
         </form>
         <ul id="search-results" class="search-results" hidden></ul>
 
-        <!-- Pilihan moda kampus ala Google Maps -->
         <div class="mode-pills" role="group" aria-label="Moda perjalanan">
           <button type="button" class="pill active" data-profile="bike">🛵 Motor / Sepeda</button>
           <button type="button" class="pill" data-profile="foot">🚶 Pejalan Kaki</button>
@@ -37,9 +35,8 @@
         <p id="hint" class="hint"></p>
         <div id="notice" class="notice" hidden></div>
 
-        <!-- Daftar titik ala Google Maps Directions -->
         <section class="stops-card">
-          <div class="stop-row start-row">
+          <div class="stop-row">
             <span class="dot start">S</span>
             <div class="stop-text">
               <div class="stop-title">Titik Awal</div>
@@ -47,7 +44,6 @@
             </div>
             <button id="btn-change-start" class="chip-btn" type="button">Ganti</button>
           </div>
-
           <div class="stops-head">
             <span>Tujuan</span>
             <span id="counter" class="badge">0/10</span>
@@ -55,7 +51,6 @@
           <ol id="dest-list" class="dest-list"></ol>
         </section>
 
-        <!-- Aksi 1-klik: Sesuai Urutan | Otomatis (Greedy) | Bandingkan | Reset -->
         <div class="action-grid">
           <button id="btn-ordered" class="btn primary" type="button">Sesuai Urutan</button>
           <button id="btn-greedy" class="btn primary-alt" type="button">Otomatis (Greedy)</button>
@@ -63,18 +58,15 @@
           <button id="btn-reset" class="btn danger" type="button">Reset</button>
         </div>
 
-        <!-- Hasil rute atau perbandingan -->
         <section id="result-panel" class="result-panel"></section>
       </div>
     </aside>
-
     <button id="btn-toggle-panel" class="panel-toggle" type="button" title="Lipat / buka panel" aria-label="Lipat atau buka panel">‹</button>
   </div>
 
-  <!-- Tombol melayang di kanan bawah peta ala Google Maps -->
   <button id="btn-fit" class="map-fab" type="button" title="Fokus seluruh rute" aria-label="Fokus seluruh rute">⌖</button>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script type="module" src="/js/app.js"></script>
+  <script type="module" src="/app.js"></script>
 </body>
 </html>

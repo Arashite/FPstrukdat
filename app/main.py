@@ -1,141 +1,118 @@
-"""Aplikasi FastAPI MultiRoute: endpoint API + penyaji file statis (frontend)."""
+"""MultiRoute: FastAPI yang melayani API rute + file statis frontend."""
 
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field, field_validator
 
 from app import osrm_client
-from app.algorithms import (
-    UnreachableDestinationError,
-    compare_summary,
-    greedy_route,
-    optimal_route,
-    ordered_route,
-    route_distance,
-)
-from app.schemas import CompareRequest, RouteRequest
-
-STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+from app.algorithms import UnreachableDestinationError, greedy_route, optimal_route, ordered_route, route_distance
 
 app = FastAPI(title="MultiRoute API")
 
 
+# ---------- Validasi input (Pydantic) ----------
+class Point(BaseModel):
+    lat: float = Field(ge=-90, le=90, allow_inf_nan=False)
+    lng: float = Field(ge=-180, le=180, allow_inf_nan=False)
+
+
+class Destination(Point):
+    id: str = Field(min_length=1, max_length=20)
+    label: str = Field(min_length=1, max_length=20)
+
+
+class CompareRequest(BaseModel):
+    start: Point
+    destinations: list[Destination] = Field(min_length=1, max_length=10)
+    profile: Literal["bike", "foot"] = "bike"
+
+    @field_validator("destinations")
+    @classmethod
+    def unique_ids(cls, dests: list[Destination]) -> list[Destination]:
+        ids = [d.id for d in dests]
+        if len(set(ids)) != len(ids) or "S" in ids:
+            raise ValueError("ID tujuan harus unik dan bukan 'S'")
+        return dests
+
+
+class RouteRequest(CompareRequest):
+    mode: Literal["ordered", "greedy"]
+
+
+# ---------- Logika endpoint ----------
 @app.exception_handler(osrm_client.OSRMError)
 def osrm_error_handler(_: Request, exc: osrm_client.OSRMError) -> JSONResponse:
-    """Error OSRM diteruskan jujur ke UI (502/504) — tanpa fallback jarak garis lurus."""
+    """Error OSRM diteruskan jujur ke UI (502/504) — tanpa fallback garis lurus."""
     return JSONResponse(status_code=exc.status_code, content={"detail": exc.message})
 
 
 @app.get("/api/health")
 def health() -> dict:
-    """Cek kesehatan server."""
     return {"status": "ok", "service": "MultiRoute API"}
 
 
-def _prepare(req: CompareRequest) -> tuple[list[osrm_client.LatLng], list[str], list[str], dict]:
-    """Susun titik (indeks 0 = Start, 1..n = tujuan), lalu ambil matriks jarak dari OSRM Table API."""
+def _plan(req: CompareRequest, modes: list[str]) -> dict:
+    """Ambil matriks (Table API) → tentukan urutan tiap mode → ambil jalur (Route API).
+
+    Matriks hanya dipakai MEMILIH urutan; jarak yang tampil selalu dari Route API
+    sehingga angka di panel sama persis dengan garis di peta.
+    """
     points = [(req.start.lat, req.start.lng)] + [(d.lat, d.lng) for d in req.destinations]
     ids = ["S"] + [d.id for d in req.destinations]
-    labels = ["S"] + [d.label for d in req.destinations]
-    table = osrm_client.get_table(points, profile=req.profile)
-    return points, ids, labels, table
+    labels = dict(zip(ids, ["S"] + [d.label for d in req.destinations]))
+    table = osrm_client.get_table(points, req.profile)
+    matrix = table["distances"]
 
+    try:
+        orders = {}
+        for mode in modes:
+            if mode == "ordered":
+                orders[mode] = ordered_route(len(req.destinations))
+                route_distance(matrix, orders[mode])  # pastikan semua ruas terjangkau
+            elif mode == "greedy":
+                orders[mode] = greedy_route(matrix)
+            else:
+                orders[mode] = optimal_route(matrix)[0]
+    except UnreachableDestinationError as exc:
+        targets = ", ".join(labels[ids[i]] for i in exc.to_indices)
+        raise HTTPException(422, f"Tidak ada jalur dari {labels[ids[exc.from_index]]} ke {targets}. "
+                                 "Rute dihentikan (tanpa garis lurus pengganti). Pindahkan titik lalu coba lagi.")
 
-def _unreachable(exc: UnreachableDestinationError, labels: list[str]) -> HTTPException:
-    """Ubah error algoritma menjadi pesan yang menyebut pasangan titik yang gagal."""
-    targets = ", ".join(labels[i] for i in exc.to_indices)
-    return HTTPException(
-        status_code=422,
-        detail=f"Tidak ada jalur yang bisa dilalui dari {labels[exc.from_index]} ke {targets}. "
-        "Rute dihentikan (tidak memakai garis lurus pengganti). Pindahkan titik tersebut lalu coba lagi.",
-    )
-
-
-def _build_route(mode: str, order: list[int], points: list, ids: list[str], profile: str) -> dict:
-    """Panggil OSRM Route API sesuai urutan kunjungan.
-
-    Jarak ruas & total yang tampil di UI SELALU dari Route API (sama persis dengan polyline),
-    bukan dari matriks Table (matriks hanya untuk memilih urutan).
-    """
-    seq = [0] + order  # Start selalu di depan
-    route = osrm_client.get_route([points[i] for i in seq], profile=profile)
-    legs = [
-        {"from_id": ids[seq[k]], "to_id": ids[seq[k + 1]], **route["legs"][k]}
-        for k in range(len(order))
-    ]
-    return {
-        "mode": mode,
-        "profile": profile,
-        "visit_order": [ids[i] for i in order],
-        "legs": legs,
-        "total_distance_m": sum(leg["distance_m"] for leg in legs),
-        "total_duration_s": sum(leg["duration_s"] for leg in legs),
-        "geometry": route["geometry"],
-    }
-
-
-def _common(ids: list[str], labels: list[str], table: dict) -> dict:
-    """Data matriks & snapping yang dikirim bersama hasil rute."""
-    return {
-        "matrix": {"ids": ids, "labels": labels, "distances": table["distances"]},
-        "snapped": [{"id": i, "distance_m": d} for i, d in zip(ids, table["snapped_m"])],
-    }
-
-
-def _trace_with_ids(trace: list[dict], ids: list[str]) -> list[dict]:
-    """Ubah indeks pada trace Greedy menjadi ID titik agar mudah dipakai frontend."""
-    return [
-        {
-            "current": ids[step["current"]],
-            "candidates": [{"id": ids[j], "distance_m": d} for j, d in step["candidates"]],
-            "chosen": ids[step["chosen"]],
+    results = {}
+    for mode, order in orders.items():
+        seq = [0] + order
+        legs = osrm_client.get_route([points[i] for i in seq], req.profile)
+        for k, leg in enumerate(legs):
+            leg.update(from_id=ids[seq[k]], to_id=ids[seq[k + 1]])
+        results[mode] = {
+            "mode": mode,
+            "profile": req.profile,
+            "visit_order": [ids[i] for i in order],
+            "legs": legs,
+            "total_distance_m": sum(leg["distance_m"] for leg in legs),
+            "total_duration_s": sum(leg["duration_s"] for leg in legs),
         }
-        for step in trace
-    ]
+    results["labels"] = labels
+    results["snapped"] = dict(zip(ids, table["snapped_m"]))
+    return results
 
 
 @app.post("/api/route")
 def route(req: RouteRequest) -> dict:
-    """Hitung rute mode Sesuai Urutan atau Otomatis (Greedy)."""
-    points, ids, labels, table = _prepare(req)
-    matrix = table["distances"]
-    trace = None
-    try:
-        if req.mode == "ordered":
-            order = ordered_route(len(req.destinations))
-            route_distance(matrix, order)  # pastikan setiap ruas terjangkau
-        else:
-            order, trace = greedy_route(matrix)
-    except UnreachableDestinationError as exc:
-        raise _unreachable(exc, labels)
-
-    result = _build_route(req.mode, order, points, ids, req.profile) | _common(ids, labels, table)
-    if trace is not None:
-        result["trace"] = _trace_with_ids(trace, ids)
-    return result
+    """Satu rute: Sesuai Urutan atau Otomatis (Greedy)."""
+    res = _plan(req, [req.mode])
+    return res.pop(req.mode) | res
 
 
 @app.post("/api/compare")
 def compare(req: CompareRequest) -> dict:
-    """Bandingkan Sesuai Urutan vs Greedy vs Optimal pada matriks jarak yang sama."""
-    points, ids, labels, table = _prepare(req)
-    matrix = table["distances"]
-    try:
-        ordered_order = ordered_route(len(req.destinations))
-        route_distance(matrix, ordered_order)
-        greedy_order, trace = greedy_route(matrix)
-        optimal_order, _, method = optimal_route(matrix)
-    except UnreachableDestinationError as exc:
-        raise _unreachable(exc, labels)
-
-    ordered = _build_route("ordered", ordered_order, points, ids, req.profile)
-    greedy = _build_route("greedy", greedy_order, points, ids, req.profile) | {"trace": _trace_with_ids(trace, ids)}
-    optimal = _build_route("optimal", optimal_order, points, ids, req.profile) | {"method": method}
-    summary = compare_summary(ordered["total_distance_m"], greedy["total_distance_m"], optimal["total_distance_m"])
-    return {"ordered": ordered, "greedy": greedy, "optimal": optimal, "summary": summary} | _common(ids, labels, table)
+    """Sesuai Urutan vs Greedy vs Optimal pada matriks jarak yang sama."""
+    return _plan(req, ["ordered", "greedy", "optimal"])
 
 
 # Mount static PALING AKHIR agar tidak menutupi rute /api/*.
-app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")
+app.mount("/", StaticFiles(directory=Path(__file__).parent.parent / "static", html=True), name="static")
