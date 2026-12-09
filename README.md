@@ -40,10 +40,6 @@ Aplikasi web navigasi multi-destinasi (seperti fitur multi-tujuan pada Grab/Goje
 
 ---
 
-## Simulasi Video Interaktif
-
----
-
 ### Alur Data Utama
 
 1. **Table API OSRM** dipanggil sekali untuk seluruh `n + 1` titik (`0 = Start`, `1..n = tujuan`) guna membentuk **Distance Matrix** `(n+1) × (n+1)`. Nilai `null` dipetakan menjadi `None` (tidak terjangkau), tidak pernah dianggap `0`.
