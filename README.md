@@ -70,7 +70,6 @@ FPstrukdat/
 ├── tests/
 │   ├── test_algorithms.py # Unit test deterministik algoritma (tanpa jaringan)
 │   └── test_api.py        # Uji validasi Pydantic & endpoint FastAPI (mock OSRM)
-├── .env.example
 ├── .gitignore
 ├── requirements.txt
 └── README.md
