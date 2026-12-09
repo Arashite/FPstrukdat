@@ -19,61 +19,13 @@ Aplikasi web navigasi multi-destinasi (seperti fitur multi-tujuan pada Grab/Goje
   - Nomor marker diperbarui mengikuti urutan kunjungan aktual, disertai rincian jarak per ruas, jarak total, dan estimasi durasi tempuh.
 - **Integritas Data & Penanganan Edge Case:**
   - **Tanpa fallback Haversine / garis lurus:** jika OSRM gagal atau ada titik yang tidak terjangkau (`None`), aplikasi menampilkan pesan error secara jujur.
-  - Validasi jarak titik terlalu dekat (`< 20 m`), batas maksimal 10 tujuan, peringatan *snapping* (`> 200 m`), penanda *stale* saat titik diubah, dan konfirmasi reset.
+  - Validasi jarak titik terlalu dekat (`< 20 m`), batas maksimal 10 tujuan, peringatan _snapping_ (`> 200 m`), penanda _stale_ saat titik diubah, dan konfirmasi reset.
 
 ---
 
 ## Simulasi Video Interaktif
 
-> _Bagian simulasi video interaktif / demo aplikasi akan ditambahkan kemudian._
-
 ---
-
-## Cara Menjalankan Proyek (Lokal)
-
-Cukup **2 perintah** (membutuhkan Python 3.10+):
-
-```bash
-# 1. Instal dependensi
-pip install -r requirements.txt
-
-# 2. Jalankan server FastAPI (melayani API + frontend)
-uvicorn app.main:app --reload
-```
-
-Setelah server aktif, buka browser ke:
-
-```text
-http://127.0.0.1:8000
-```
-
-### Konfigurasi Opsional (`.env`)
-
-Aplikasi sudah memiliki konfigurasi default tanpa perlu membuat `.env`. Jika ingin mengubah URL server OSRM atau timeout, salin [`.env.example`](.env.example) menjadi `.env`:
-
-```env
-OSRM_BIKE_URL=https://routing.openstreetmap.de/routed-bike
-OSRM_FOOT_URL=https://routing.openstreetmap.de/routed-foot
-OSRM_DEFAULT_PROFILE=bike
-OSRM_TIMEOUT_S=8
-```
-
----
-
-## Arsitektur Sistem
-
-Aplikasi menggunakan arsitektur **single-server Python (FastAPI)** yang sekaligus melayani endpoint API dan file statis frontend (`HTML + CSS + Vanilla JS ES Modules + Leaflet CDN`), tanpa memerlukan Node.js, bundler, atau database.
-
-```mermaid
-flowchart LR
-    User["Pengguna (Browser + Leaflet)"] -->|"POST /api/route atau /api/compare"| API["FastAPI (app/main.py)"]
-    API -->|"Validasi input"| Schema["Pydantic (app/schemas.py)"]
-    API -->|"1. Table API (matriks jarak)"| OSRM["OSRM Server (bike / foot)"]
-    OSRM -->|"Distance Matrix (n+1)x(n+1)"| Algo["Algoritma Murni (app/algorithms.py)"]
-    Algo -->|"Urutan kunjungan"| API
-    API -->|"2. Route API (geometri + legs)"| OSRM
-    OSRM -->|"Polyline tiap ruas, jarak & durasi"| User
-```
 
 ### Alur Data Utama
 
@@ -119,7 +71,7 @@ FPstrukdat/
 
 ### Struktur Data: Directed Weighted Graph (Distance Matrix)
 
-Masalah navigasi multi-tujuan dimodelkan sebagai **Graf Berarah Berbobot** (*Directed Weighted Graph*) untuk rute terbuka (*open-path TSP*, tidak wajib kembali ke titik awal):
+Masalah navigasi multi-tujuan dimodelkan sebagai **Graf Berarah Berbobot** (_Directed Weighted Graph_) untuk rute terbuka (_open-path TSP_, tidak wajib kembali ke titik awal):
 
 - **Vertex `0`** merepresentasikan titik awal (`S`), sedangkan **vertex `1..n`** merepresentasikan tujuan sesuai urutan input.
 - **Bobot sisi `matrix[i][j]`** adalah jarak jalan nyata (meter) dari simpul `i` ke `j`, atau `None` jika tidak ada jalur yang bisa dilalui.
@@ -142,30 +94,6 @@ Masalah navigasi multi-tujuan dimodelkan sebagai **Graf Berarah Berbobot** (*Dir
    - Untuk $n \le 8$: **Brute Force** (`itertools.permutations`) — waktu $O(n! \cdot n)$, memori $O(n)$.
    - Untuk $n = 9\text{–}10$: **Held-Karp Dynamic Programming** (`dp[mask][j]` = jarak terpendek mengunjungi himpunan tujuan `mask` yang berakhir di `j`) — waktu $O(n^2 \cdot 2^n)$, memori $O(n \cdot 2^n)$.
    - **Catatan Analisa:** Algoritma Greedy cepat ($O(n^2)$) dan sering menghasilkan rute lebih pendek daripada urutan acak pengguna, tetapi **tidak selalu optimal secara global** karena hanya mengambil keputusan terbaik secara lokal pada tiap langkah (dibuktikan pada uji kasus 1D `UT-02`: Greedy `610 m` vs Optimal `470 m`).
-
----
-
-## Kontrak API
-
-| Endpoint | Metode | Ringkasan Request | Ringkasan Response |
-|---|---|---|---|
-| `/api/health` | `GET` | — | `{"status": "ok", "service": "MultiRoute API"}` |
-| `/api/route` | `POST` | `start`, `destinations` (1–10), `mode` (`ordered` / `greedy`), `profile` (`bike` / `foot`) | `mode`, `profile`, `visit_order`, `legs` (jarak, durasi, koordinat per ruas), `total_distance_m`, `total_duration_s`, `geometry`, `snapped`, `matrix`, `trace` (khusus `greedy`) |
-| `/api/compare` | `POST` | `start`, `destinations` (1–10), `profile` (`bike` / `foot`) | `ordered`, `greedy`, `optimal`, `matrix`, `snapped`, `summary` (`difference_m`, `difference_pct`, `greedy_vs_optimal_m`, `greedy_vs_optimal_pct`, `shortest_method`) |
-
----
-
-## Pengujian (`pytest`)
-
-Seluruh pengujian berjalan deterministik tanpa ketergantungan jaringan (OSRM di-mock pada uji API):
-
-```bash
-python -m pytest -v
-```
-
-Cakupan **28 pengujian**:
-- **`tests/test_algorithms.py` (12 test):** matriks simetris 3 tujuan, bukti 1D Greedy ≠ Optimal, kasus 1 tujuan, tie-break jarak seri, matriks asimetris (jalan satu arah), penanganan `None`/unreachable, performa & keakuratan 10 tujuan (Held-Karp DP), verifikasi silang Held-Karp vs Brute Force ($n = 2, 4, 6, 8$), serta rumus perbandingan & pembagi nol.
-- **`tests/test_api.py` (16 test):** cek `/api/health`, penolakan koordinat invalid / tujuan kosong / >10 tujuan / mode invalid / profil invalid / ID duplikat (`422`), respons `/api/route` (`ordered` & `greedy`, profil `bike` & `foot`), respons `/api/compare`, error unreachable (`422`), serta propagasi error OSRM (`502`/`504`) tanpa fallback garis lurus.
 
 ---
 
