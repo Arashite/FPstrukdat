@@ -8,39 +8,34 @@ const LABELS = 'ABCDEFGHIJ';
 /**
  * Status (state machine):
  * EMPTY → SELECTING_START → SELECTING_DESTINATION → READY → LOADING → SUCCESS
- * SUCCESS → STALE (input berubah) | SIMULATING (simulasi Greedy) ; LOADING → ERROR
+ * SUCCESS → STALE (input berubah) ; LOADING → ERROR
  */
 export const state = {
   status: 'EMPTY',
+  profile: 'bike',      // 'bike' (Motor/Sepeda) | 'foot' (Pejalan Kaki)
   start: null,          // { id: 'S', label: 'S', lat, lng }
   destinations: [],     // [{ id, label, lat, lng }] sesuai urutan input
   nextId: 1,            // penghitung ID stabil (tidak dipakai ulang)
-  mode: 'ordered',
   notice: null,         // { type: 'error' | 'warning' | 'info', text }
-  tab: 'route',         // tab aktif: 'route' | 'compare' | 'algo'
   result: null,         // hasil rute yang sedang tampil di peta (+ field `method`)
   compare: null,        // respons /api/compare
   matrix: null,         // { ids, labels, distances } dari respons terakhir
   snapped: [],          // [{ id, distance_m }] jarak geser titik ke jalan
-  isStale: false,       // true jika titik berubah setelah hasil dihitung
+  isStale: false,       // true jika titik/moda berubah setelah hasil dihitung
   error: null,          // pesan error API (status ERROR)
-  lastAction: null,     // 'route' | 'compare' untuk tombol Coba Lagi
+  lastAction: null,     // 'ordered' | 'greedy' | 'compare' untuk tombol Coba Lagi
   confirmReset: false,  // konfirmasi inline saat reset setelah ada hasil
-  simStep: null,        // null jika tidak simulasi, atau 0..trace.length-1
 };
 
-/** Status dasar berdasarkan kelengkapan input. */
 function baseStatus() {
   if (!state.start) return 'EMPTY';
   if (state.destinations.length === 0) return 'SELECTING_DESTINATION';
   return 'READY';
 }
 
-/** Dipanggil setiap kali titik berubah: hasil lama ditandai STALE. */
 function onInputChanged() {
   state.error = null;
   state.confirmReset = false;
-  state.simStep = null;
   const hasResult = Boolean(state.result || state.compare);
   if (hasResult) state.isStale = true;
   state.status = hasResult && baseStatus() === 'READY' ? 'STALE' : baseStatus();
@@ -51,21 +46,27 @@ function gapMeters(a, b) {
   return L.latLng(a.lat, a.lng).distanceTo(L.latLng(b.lat, b.lng));
 }
 
-/** Cek apakah titik baru terlalu dekat dengan titik lain. Kembalikan pesan error atau null. */
 function tooCloseMessage(point, ignoreId) {
   const others = [state.start, ...state.destinations].filter((p) => p && p.id !== ignoreId);
   const near = others.find((p) => gapMeters(p, point) < MIN_GAP_M);
   return near ? `Titik terlalu dekat (< ${MIN_GAP_M} m) dengan titik ${near.label}. Pilih lokasi lain.` : null;
 }
 
+export function setProfile(profile) {
+  if (state.profile === profile) return false;
+  state.profile = profile;
+  if (state.result || state.compare) onInputChanged();
+  return true;
+}
+
 export function beginSelectStart() {
+  if (state.status === 'LOADING') return;
   state.status = 'SELECTING_START';
   state.notice = null;
 }
 
-/** Proses klik peta sesuai status saat ini. */
 export function handleMapClick(lat, lng) {
-  if (state.status === 'LOADING' || state.status === 'SIMULATING') return;
+  if (state.status === 'LOADING') return;
   state.notice = null;
   if (state.status === 'EMPTY' || state.status === 'SELECTING_START') return setStart(lat, lng);
   return addDestination(lat, lng);
@@ -81,7 +82,7 @@ function setStart(lat, lng) {
 
 function addDestination(lat, lng) {
   if (state.destinations.length >= MAX_DESTINATIONS) {
-    state.notice = { type: 'warning', text: `Maksimal ${MAX_DESTINATIONS} tujuan. Hapus salah satu tujuan untuk menambah yang baru.` };
+    state.notice = { type: 'warning', text: `Maksimal ${MAX_DESTINATIONS} tujuan. Hapus salah satu untuk menambah.` };
     return;
   }
   const label = [...LABELS].find((c) => !state.destinations.some((d) => d.label === c));
@@ -99,7 +100,6 @@ export function removeDestination(id) {
   onInputChanged();
 }
 
-/** Geser tujuan naik (dir = -1) atau turun (dir = +1) di urutan input. */
 export function moveDestination(id, dir) {
   const i = state.destinations.findIndex((d) => d.id === id);
   const j = i + dir;
@@ -110,13 +110,8 @@ export function moveDestination(id, dir) {
   onInputChanged();
 }
 
-export function setMode(mode) {
-  state.mode = mode;
-  state.confirmReset = false;
-}
-
-export function setTab(tab) {
-  state.tab = tab;
+export function setNotice(type, text) {
+  state.notice = text ? { type, text } : null;
 }
 
 export function requestReset() {
@@ -146,7 +141,6 @@ export function reset() {
   state.error = null;
   state.lastAction = null;
   state.confirmReset = false;
-  state.simStep = null;
 }
 
 export function startLoading(action) {
@@ -155,71 +149,29 @@ export function startLoading(action) {
   state.notice = null;
   state.error = null;
   state.confirmReset = false;
-  state.simStep = null;
 }
 
-/** Simpan hasil /api/route. */
 export function setRouteResult(data) {
   state.result = { ...data, method: data.mode };
   state.compare = null;
-  applyCommon(data, 'route');
+  applyCommon(data);
 }
 
-/** Simpan hasil /api/compare; peta menampilkan rute Greedy lebih dulu. */
 export function setCompareResult(data) {
   state.compare = data;
   state.result = { ...data.greedy, method: 'greedy' };
-  applyCommon(data, 'compare');
+  applyCommon(data);
 }
 
-function applyCommon(data, tab) {
+function applyCommon(data) {
   state.matrix = data.matrix;
   state.snapped = data.snapped;
   state.isStale = false;
   state.status = 'SUCCESS';
-  state.tab = tab;
 }
 
-/** Tampilkan salah satu rute hasil perbandingan di peta. */
 export function showCompareMethod(method) {
-  state.simStep = null;
-  if (!state.isStale) state.status = 'SUCCESS';
   state.result = { ...state.compare[method], method };
-}
-
-/** Ambil trace Greedy dari hasil rute atau hasil perbandingan yang masih berlaku. */
-export function greedyTrace() {
-  if (state.isStale) return null;
-  if (state.result?.trace) return state.result.trace;
-  return state.compare?.greedy?.trace ?? null;
-}
-
-export function setNotice(type, text) {
-  state.notice = text ? { type, text } : null;
-}
-
-export function startSimulation() {
-  const trace = greedyTrace();
-  if (!trace || trace.length === 0) return;
-  // Pastikan polyline di peta menampilkan rute Greedy saat simulasi berjalan.
-  if (state.compare && state.result?.method !== 'greedy') {
-    state.result = { ...state.compare.greedy, method: 'greedy' };
-  }
-  state.simStep = 0;
-  state.status = 'SIMULATING';
-  state.tab = 'route';
-}
-
-export function stepSimulation(delta) {
-  const trace = greedyTrace();
-  if (!trace || state.simStep == null) return;
-  state.simStep = Math.max(0, Math.min(trace.length - 1, state.simStep + delta));
-}
-
-export function stopSimulation() {
-  state.simStep = null;
-  state.status = state.isStale ? 'STALE' : baseStatus();
-  if (state.result && !state.isStale) state.status = 'SUCCESS';
 }
 
 export function setError(message) {
@@ -227,12 +179,11 @@ export function setError(message) {
   state.status = 'ERROR';
 }
 
-/** Label titik (S, A, B, ...) dari ID, berdasarkan matriks hasil terakhir. */
 export function labelOf(id) {
   const i = state.matrix ? state.matrix.ids.indexOf(id) : -1;
   return i >= 0 ? state.matrix.labels[i] : id;
 }
 
 export function canCalculate() {
-  return Boolean(state.start) && state.destinations.length > 0 && state.status !== 'LOADING' && state.status !== 'SIMULATING';
+  return Boolean(state.start) && state.destinations.length > 0 && state.status !== 'LOADING';
 }

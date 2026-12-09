@@ -20,10 +20,11 @@ class Destination(Point):
 
 
 class CompareRequest(BaseModel):
-    """Input /api/compare: 1 titik awal + 1–10 tujuan."""
+    """Input /api/compare: 1 titik awal + 1–10 tujuan + profil kampus (bike/foot)."""
 
     start: Point
     destinations: list[Destination] = Field(min_length=1, max_length=10)
+    profile: Literal["bike", "foot"] = "bike"
 
     @field_validator("destinations")
     @classmethod

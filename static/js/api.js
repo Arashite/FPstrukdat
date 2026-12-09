@@ -1,10 +1,10 @@
-// api.js — Pembungkus fetch ke backend FastAPI.
+// api.js — Pembungkus fetch ke backend FastAPI + pencarian lokasi Nominatim.
 
-/** Ubah titik di state menjadi body request API. */
 function payload(state) {
   return {
     start: { lat: state.start.lat, lng: state.start.lng },
     destinations: state.destinations.map((d) => ({ id: d.id, label: d.label, lat: d.lat, lng: d.lng })),
+    profile: state.profile,
   };
 }
 
@@ -17,7 +17,6 @@ async function post(url, body) {
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    // 422 dari Pydantic berupa list; dari OSRM/algoritma berupa string.
     const detail = Array.isArray(data.detail)
       ? `Input tidak valid: ${data.detail.map((e) => e.msg).join('; ')}`
       : data.detail || `Terjadi kesalahan (HTTP ${res.status}).`;
@@ -26,10 +25,10 @@ async function post(url, body) {
   return data;
 }
 
-export const fetchRoute = (state) => post('/api/route', { ...payload(state), mode: state.mode });
+export const fetchRoute = (state, mode) => post('/api/route', { ...payload(state), mode });
 export const fetchCompare = (state) => post('/api/compare', payload(state));
 
-/** FR-20: Cari lokasi via Nominatim hanya saat tombol Cari ditekan (bukan on-keypress). */
+/** Cari lokasi via Nominatim hanya saat tombol Cari ditekan (bukan on-keypress). */
 export async function searchLocation(query) {
   const q = query.trim();
   if (!q) throw new Error('Masukkan nama tempat atau alamat terlebih dahulu.');
@@ -47,4 +46,3 @@ export async function searchLocation(query) {
   }
   return items.map((x) => ({ name: x.display_name, lat: Number(x.lat), lng: Number(x.lon) }));
 }
-

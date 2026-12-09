@@ -39,7 +39,7 @@ def _prepare(req: CompareRequest) -> tuple[list[osrm_client.LatLng], list[str], 
     points = [(req.start.lat, req.start.lng)] + [(d.lat, d.lng) for d in req.destinations]
     ids = ["S"] + [d.id for d in req.destinations]
     labels = ["S"] + [d.label for d in req.destinations]
-    table = osrm_client.get_table(points)
+    table = osrm_client.get_table(points, profile=req.profile)
     return points, ids, labels, table
 
 
@@ -48,25 +48,26 @@ def _unreachable(exc: UnreachableDestinationError, labels: list[str]) -> HTTPExc
     targets = ", ".join(labels[i] for i in exc.to_indices)
     return HTTPException(
         status_code=422,
-        detail=f"Tidak ada jalan yang bisa dilalui mobil dari {labels[exc.from_index]} ke {targets}. "
+        detail=f"Tidak ada jalur yang bisa dilalui dari {labels[exc.from_index]} ke {targets}. "
         "Rute dihentikan (tidak memakai garis lurus pengganti). Pindahkan titik tersebut lalu coba lagi.",
     )
 
 
-def _build_route(mode: str, order: list[int], points: list, ids: list[str]) -> dict:
+def _build_route(mode: str, order: list[int], points: list, ids: list[str], profile: str) -> dict:
     """Panggil OSRM Route API sesuai urutan kunjungan.
 
     Jarak ruas & total yang tampil di UI SELALU dari Route API (sama persis dengan polyline),
     bukan dari matriks Table (matriks hanya untuk memilih urutan).
     """
     seq = [0] + order  # Start selalu di depan
-    route = osrm_client.get_route([points[i] for i in seq])
+    route = osrm_client.get_route([points[i] for i in seq], profile=profile)
     legs = [
         {"from_id": ids[seq[k]], "to_id": ids[seq[k + 1]], **route["legs"][k]}
         for k in range(len(order))
     ]
     return {
         "mode": mode,
+        "profile": profile,
         "visit_order": [ids[i] for i in order],
         "legs": legs,
         "total_distance_m": sum(leg["distance_m"] for leg in legs),
@@ -110,7 +111,7 @@ def route(req: RouteRequest) -> dict:
     except UnreachableDestinationError as exc:
         raise _unreachable(exc, labels)
 
-    result = _build_route(req.mode, order, points, ids) | _common(ids, labels, table)
+    result = _build_route(req.mode, order, points, ids, req.profile) | _common(ids, labels, table)
     if trace is not None:
         result["trace"] = _trace_with_ids(trace, ids)
     return result
@@ -129,9 +130,9 @@ def compare(req: CompareRequest) -> dict:
     except UnreachableDestinationError as exc:
         raise _unreachable(exc, labels)
 
-    ordered = _build_route("ordered", ordered_order, points, ids)
-    greedy = _build_route("greedy", greedy_order, points, ids) | {"trace": _trace_with_ids(trace, ids)}
-    optimal = _build_route("optimal", optimal_order, points, ids) | {"method": method}
+    ordered = _build_route("ordered", ordered_order, points, ids, req.profile)
+    greedy = _build_route("greedy", greedy_order, points, ids, req.profile) | {"trace": _trace_with_ids(trace, ids)}
+    optimal = _build_route("optimal", optimal_order, points, ids, req.profile) | {"method": method}
     summary = compare_summary(ordered["total_distance_m"], greedy["total_distance_m"], optimal["total_distance_m"])
     return {"ordered": ordered, "greedy": greedy, "optimal": optimal, "summary": summary} | _common(ids, labels, table)
 

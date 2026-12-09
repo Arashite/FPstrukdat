@@ -14,7 +14,7 @@ POINTS = [(-7.2819, 112.7951), (-7.2795, 112.7970), (-7.2860, 112.7960), (-7.284
 DESTS = [{"id": f"d{i}", "label": "ABC"[i - 1], "lat": POINTS[i][0], "lng": POINTS[i][1]} for i in (1, 2, 3)]
 
 
-def fake_table(points):
+def fake_table(points, profile="bike"):
     idx = [POINTS.index(p) for p in points]
     return {
         "distances": [[float(abs(POSITIONS[a] - POSITIONS[b])) for b in idx] for a in idx],
@@ -22,9 +22,16 @@ def fake_table(points):
     }
 
 
-def fake_route(points):
+def fake_route(points, profile="bike"):
     idx = [POINTS.index(p) for p in points]
-    legs = [{"distance_m": float(abs(POSITIONS[a] - POSITIONS[b])), "duration_s": 10.0} for a, b in zip(idx, idx[1:])]
+    legs = [
+        {
+            "distance_m": float(abs(POSITIONS[a] - POSITIONS[b])),
+            "duration_s": 10.0,
+            "coordinates": [[POINTS[a][1], POINTS[a][0]], [POINTS[b][1], POINTS[b][0]]],
+        }
+        for a, b in zip(idx, idx[1:])
+    ]
     coords = [[lng, lat] for lat, lng in points]
     return {"geometry": {"type": "LineString", "coordinates": coords}, "legs": legs}
 
@@ -53,6 +60,7 @@ def test_health():
         body(destinations=[]),
         body(destinations=[{"id": f"d{i}", "label": "X", "lat": -7.28, "lng": 112.79 + i / 1000} for i in range(11)]),
         body(mode="trip"),
+        body(profile="plane"),
         body(destinations=[DESTS[0], DESTS[0]]),  # ID duplikat
         body(start={"lat": "abc", "lng": 112.7}),
     ],
@@ -78,9 +86,11 @@ def test_route_ordered(mock_osrm):
 
 
 def test_route_greedy(mock_osrm):
-    data = client.post("/api/route", json=body()).json()
+    data = client.post("/api/route", json=body(profile="foot")).json()
+    assert data["profile"] == "foot"
     assert data["visit_order"] == ["d1", "d3", "d2"]  # A, C, B
     assert data["total_distance_m"] == 610
+    assert len(data["legs"][0]["coordinates"]) == 2
     assert len(data["trace"]) == 3
     assert data["trace"][0]["current"] == "S" and data["trace"][0]["chosen"] == "d1"
 
@@ -101,8 +111,8 @@ def test_compare(mock_osrm):
 
 
 def test_unreachable_returns_422_without_fallback(monkeypatch):
-    def table_with_none(points):
-        t = fake_table(points)
+    def table_with_none(points, profile="bike"):
+        t = fake_table(points, profile=profile)
         for row in t["distances"]:
             row[2] = None  # tujuan B tidak terjangkau dari mana pun
         t["distances"][2][2] = 0.0
@@ -118,7 +128,7 @@ def test_unreachable_returns_422_without_fallback(monkeypatch):
 
 @pytest.mark.parametrize("status", [502, 504])
 def test_osrm_errors_propagate(monkeypatch, status):
-    def failing(points):
+    def failing(points, profile="bike"):
         raise osrm_client.OSRMError("OSRM gagal", status)
 
     monkeypatch.setattr(osrm_client, "get_table", failing)

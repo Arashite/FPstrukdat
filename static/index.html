@@ -3,72 +3,76 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MultiRoute — Navigasi Multi-Lokasi (Greedy)</title>
+  <title>MultiRoute — Navigasi Multi-Lokasi Kampus</title>
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
-  <div class="layout">
-    <div id="map" aria-label="Peta interaktif"></div>
+  <div id="map" aria-label="Peta interaktif"></div>
 
-    <aside class="sidebar">
-      <header class="brand">
-        <h1>MultiRoute</h1>
-        <p>Navigasi multi-lokasi: Sesuai Urutan vs Greedy</p>
-      </header>
+  <!-- Panel mengambang kiri atas ala Google Maps -->
+  <div class="panel-shell" id="panel-shell">
+    <aside class="gmaps-panel" aria-label="Panel rute MultiRoute">
+      <div class="panel-top">
+        <div class="brand-row">
+          <h1>MultiRoute</h1>
+          <span class="subtitle">Navigasi Kampus</span>
+        </div>
 
-      <p id="hint" class="hint"></p>
-      <div id="notice" class="notice" hidden></div>
-
-      <section class="card">
-        <form id="search-form" class="row">
-          <input id="search-input" class="input" type="search" placeholder="Cari lokasi (mis. Bundaran ITS)" aria-label="Cari alamat atau tempat" />
-          <button id="btn-search" class="btn small" type="submit">Cari</button>
+        <form id="search-form" class="search-bar">
+          <input id="search-input" type="search" placeholder="Cari tempat di kampus (mis. Bundaran ITS)" aria-label="Cari alamat atau tempat" />
+          <button id="btn-search" type="submit" title="Cari lokasi" aria-label="Cari">🔍</button>
         </form>
         <ul id="search-results" class="search-results" hidden></ul>
-      </section>
 
-      <section class="card">
-        <div class="row between">
-          <h2>Titik Awal</h2>
-          <button id="btn-change-start" class="btn small">Ganti Titik Awal</button>
+        <!-- Pilihan moda kampus ala Google Maps -->
+        <div class="mode-pills" role="group" aria-label="Moda perjalanan">
+          <button type="button" class="pill active" data-profile="bike">🛵 Motor / Sepeda</button>
+          <button type="button" class="pill" data-profile="foot">🚶 Pejalan Kaki</button>
         </div>
-        <div id="start-info" class="muted">Belum dipilih</div>
-      </section>
+      </div>
 
-      <section class="card">
-        <div class="row between">
-          <h2>Tujuan</h2>
-          <span id="counter" class="badge">0/10</span>
+      <div class="panel-body">
+        <p id="hint" class="hint"></p>
+        <div id="notice" class="notice" hidden></div>
+
+        <!-- Daftar titik ala Google Maps Directions -->
+        <section class="stops-card">
+          <div class="stop-row start-row">
+            <span class="dot start">S</span>
+            <div class="stop-text">
+              <div class="stop-title">Titik Awal</div>
+              <div id="start-info" class="stop-sub">Klik peta untuk memilih</div>
+            </div>
+            <button id="btn-change-start" class="chip-btn" type="button">Ganti</button>
+          </div>
+
+          <div class="stops-head">
+            <span>Tujuan</span>
+            <span id="counter" class="badge">0/10</span>
+          </div>
+          <ol id="dest-list" class="dest-list"></ol>
+        </section>
+
+        <!-- Aksi 1-klik: Sesuai Urutan | Otomatis (Greedy) | Bandingkan | Reset -->
+        <div class="action-grid">
+          <button id="btn-ordered" class="btn primary" type="button">Sesuai Urutan</button>
+          <button id="btn-greedy" class="btn primary-alt" type="button">Otomatis (Greedy)</button>
+          <button id="btn-compare" class="btn" type="button">Bandingkan</button>
+          <button id="btn-reset" class="btn danger" type="button">Reset</button>
         </div>
-        <ol id="dest-list" class="dest-list"></ol>
-      </section>
 
-      <section class="card">
-        <fieldset class="modes">
-          <legend>Cara menjalankan rute</legend>
-          <label><input type="radio" name="mode" value="ordered" checked /> Sesuai Urutan</label>
-          <label><input type="radio" name="mode" value="greedy" /> Otomatis (Greedy)</label>
-        </fieldset>
-        <div class="row wrap">
-          <button id="btn-route" class="btn primary">Hitung Rute</button>
-          <button id="btn-compare" class="btn">Bandingkan</button>
-          <button id="btn-fit" class="btn">Fokus Seluruh Rute</button>
-          <button id="btn-reset" class="btn danger">Reset</button>
-        </div>
-      </section>
-
-      <nav class="tabs" role="tablist">
-        <button class="tab active" data-tab="route" role="tab">Rute</button>
-        <button class="tab" data-tab="compare" role="tab">Perbandingan</button>
-        <button class="tab" data-tab="algo" role="tab">Algoritma &amp; Matriks</button>
-      </nav>
-      <section id="tab-route" class="tab-panel"></section>
-      <section id="tab-compare" class="tab-panel" hidden></section>
-      <section id="tab-algo" class="tab-panel" hidden></section>
+        <!-- Hasil rute atau perbandingan -->
+        <section id="result-panel" class="result-panel"></section>
+      </div>
     </aside>
+
+    <button id="btn-toggle-panel" class="panel-toggle" type="button" title="Lipat / buka panel" aria-label="Lipat atau buka panel">‹</button>
   </div>
+
+  <!-- Tombol melayang di kanan bawah peta ala Google Maps -->
+  <button id="btn-fit" class="map-fab" type="button" title="Fokus seluruh rute" aria-label="Fokus seluruh rute">⌖</button>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script type="module" src="/js/app.js"></script>
