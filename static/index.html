@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MultiRoute — Navigasi Multi-Lokasi (Greedy)</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="layout">
+    <div id="map" aria-label="Peta interaktif"></div>
+
+    <aside class="sidebar">
+      <header class="brand">
+        <h1>MultiRoute</h1>
+        <p>Navigasi multi-lokasi: Sesuai Urutan vs Greedy</p>
+      </header>
+
+      <p id="hint" class="hint"></p>
+      <div id="notice" class="notice" hidden></div>
+
+      <section class="card">
+        <form id="search-form" class="row">
+          <input id="search-input" class="input" type="search" placeholder="Cari lokasi (mis. Bundaran ITS)" aria-label="Cari alamat atau tempat" />
+          <button id="btn-search" class="btn small" type="submit">Cari</button>
+        </form>
+        <ul id="search-results" class="search-results" hidden></ul>
+      </section>
+
+      <section class="card">
+        <div class="row between">
+          <h2>Titik Awal</h2>
+          <button id="btn-change-start" class="btn small">Ganti Titik Awal</button>
+        </div>
+        <div id="start-info" class="muted">Belum dipilih</div>
+      </section>
+
+      <section class="card">
+        <div class="row between">
+          <h2>Tujuan</h2>
+          <span id="counter" class="badge">0/10</span>
+        </div>
+        <ol id="dest-list" class="dest-list"></ol>
+      </section>
+
+      <section class="card">
+        <fieldset class="modes">
+          <legend>Cara menjalankan rute</legend>
+          <label><input type="radio" name="mode" value="ordered" checked /> Sesuai Urutan</label>
+          <label><input type="radio" name="mode" value="greedy" /> Otomatis (Greedy)</label>
+        </fieldset>
+        <div class="row wrap">
+          <button id="btn-route" class="btn primary">Hitung Rute</button>
+          <button id="btn-compare" class="btn">Bandingkan</button>
+          <button id="btn-fit" class="btn">Fokus Seluruh Rute</button>
+          <button id="btn-reset" class="btn danger">Reset</button>
+        </div>
+      </section>
+
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="route" role="tab">Rute</button>
+        <button class="tab" data-tab="compare" role="tab">Perbandingan</button>
+        <button class="tab" data-tab="algo" role="tab">Algoritma &amp; Matriks</button>
+      </nav>
+      <section id="tab-route" class="tab-panel"></section>
+      <section id="tab-compare" class="tab-panel" hidden></section>
+      <section id="tab-algo" class="tab-panel" hidden></section>
+    </aside>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
