@@ -2,6 +2,8 @@
 
 Aplikasi web navigasi multi-destinasi (seperti fitur multi-tujuan pada Grab/Gojek) yang dibangun untuk tugas **Struktur Data dan Analisa Algoritma (EC234303)**. Pengguna menentukan **1 titik awal (`S`)** dan **1–10 titik tujuan** di peta OpenStreetMap (default area Kampus ITS Sukolilo), lalu membandingkan rute **Sesuai Urutan**, **Otomatis (Greedy Nearest Neighbor)**, dan **Optimal** secara langsung di atas jaringan jalan nyata.
 
+**Live Demo (Vercel):** [https://fpstrukdat.vercel.app/](https://fpstrukdat.vercel.app/)
+
 ---
 
 ## Fitur Utama
@@ -20,6 +22,21 @@ Aplikasi web navigasi multi-destinasi (seperti fitur multi-tujuan pada Grab/Goje
 - **Integritas Data & Penanganan Edge Case:**
   - **Tanpa fallback Haversine / garis lurus:** jika OSRM gagal atau ada titik yang tidak terjangkau (`None`), aplikasi menampilkan pesan error secara jujur.
   - Validasi jarak titik terlalu dekat (`< 20 m`), batas maksimal 10 tujuan, peringatan _snapping_ (`> 200 m`), penanda _stale_ saat titik diubah, dan konfirmasi reset.
+
+---
+
+## Cara Pakai
+
+1. **Buka aplikasi** di [https://fpstrukdat.vercel.app/](https://fpstrukdat.vercel.app/).
+2. **Pilih moda perjalanan** di bagian atas panel: **Motor / Sepeda** atau **Pejalan Kaki** (bisa diganti kapan saja; jika rute sudah tampil, rute otomatis diperbarui).
+3. **Tentukan Titik Awal (`S`):** klik satu lokasi di peta, atau ketik nama tempat di kotak pencarian lalu tekan **🔍** dan pilih hasilnya. Tekan **Ganti** bila ingin memindahkan titik awal.
+4. **Tambahkan Titik Tujuan (1–10 titik):** klik lokasi-lokasi tujuan di peta. Gunakan tombol **`↑`** / **`↓`** untuk mengubah urutan daftar atau **`×`** untuk menghapus tujuan.
+5. **Jalankan perhitungan rute:**
+   - **Sesuai Urutan** — rute mengikuti urutan tujuan yang kamu masukkan.
+   - **Otomatis (Greedy)** — rute otomatis menuju tujuan terdekat berikutnya dari posisi saat ini.
+   - **Bandingkan** — membandingkan **Sesuai Urutan**, **Otomatis (Greedy)**, dan **Terpendek (Optimal)** sekaligus; klik salah satu kartu hasil untuk menampilkan rutenya di peta.
+6. **Lihat hasil di peta & panel:** tiap ruas ditampilkan dengan warna berbeda beserta label jaraknya langsung di peta, titik kurir bergerak mengikuti alur rute, dan panel kiri menampilkan total jarak, estimasi durasi, serta rincian tiap ruas.
+7. **Kontrol tambahan:** tekan **`⌖`** (kanan bawah) untuk memfokuskan ulang seluruh rute, **`‹`** untuk melipat/membuka panel agar peta lebih luas, dan **Reset** untuk menghapus semua titik.
 
 ---
 
